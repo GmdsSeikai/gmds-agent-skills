@@ -47,17 +47,21 @@ def main():
     headings = []
     captions = []
 
-    for page_idx, page in enumerate(doc, start=1):
-        text = page.get_text("text")
-        full_text.append(text)
-        for line in text.splitlines():
-            s = line.strip()
-            if not s:
-                continue
-            if CAPTION_RE.match(s):
-                captions.append((page_idx, s[:160]))
-            elif len(s) < 80 and not s.endswith(('.', '。', ',', '，')) and HEADING_RE.match(s):
-                headings.append(s[:80])
+    with doc:
+        if doc.needs_pass:
+            sys.exit("Cannot extract PDF outline: a password is required")
+        page_count = doc.page_count
+        for page_idx, page in enumerate(doc, start=1):
+            text = page.get_text("text")
+            full_text.append(text)
+            for line in text.splitlines():
+                s = line.strip()
+                if not s:
+                    continue
+                if CAPTION_RE.match(s):
+                    captions.append((page_idx, s[:160]))
+                elif len(s) < 80 and not s.endswith(('.', '。', ',', '，')) and HEADING_RE.match(s):
+                    headings.append(s[:80])
 
     joined = "\n".join(full_text)
 
@@ -69,7 +73,7 @@ def main():
         abs = re.sub(r'\s+', ' ', abs).strip()
 
     print("=" * 60)
-    print(f"File: {args.pdf}  ({doc.page_count} pages)")
+    print(f"File: {args.pdf}  ({page_count} pages)")
     print("=" * 60)
     print("\n[Abstract excerpt]")
     print(abs if abs else "(Abstract not located; inspect the first page manually)")
@@ -91,8 +95,10 @@ def main():
     else:
         print("  (No caption lines extracted)")
     print("\nTip: text extraction cannot verify curve or heatmap details. Render the pages above:")
-    print(f"  python render_page.py \"{args.pdf}\" <page>")
+    print(f'  python "<skill-dir>/scripts/render_page.py" "{args.pdf}" <page> '
+          '--no-annots --out "<task-output-dir>"')
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()

@@ -78,19 +78,21 @@ Domain selection follows inputs, outputs, and objectives rather than keywords al
 Reading text already supplied in chat does not require Python. For local PDFs, install `requirements.txt` in an isolated Python environment and use an interpreter that can import PyMuPDF. Resolve helper paths relative to the skill directory.
 
 ```text
-python -m pip install -r <skill-dir>/requirements.txt
-python <skill-dir>/scripts/extract_outline.py <paper-path>
-python <skill-dir>/scripts/render_page.py <paper-path> 2,4 --out <task-output-dir>
-python <skill-dir>/scripts/render_page.py <paper-path> 3 --clip 36,60,550,410 --dpi 200 --out <task-output-dir>
+python -m pip install -r "<skill-dir>/requirements.txt"
+python "<skill-dir>/scripts/extract_outline.py" "<paper-path>"
+python "<skill-dir>/scripts/render_page.py" "<paper-path>" 2,4 --no-annots --out "<task-output-dir>"
+python "<skill-dir>/scripts/render_page.py" "<paper-path>" 3 --clip 36,60,550,410 --dpi 200 --no-annots --out "<task-output-dir>"
 ```
 
-Replace `python` with the selected interpreter's path. Quote paths containing spaces according to the shell; on Windows, `-X utf8` can avoid terminal encoding problems. Extraction aids navigation only: inspect original page images before judging equations or figures.
+Replace `python` with the selected interpreter's path. Quote paths containing spaces according to the shell. All three tools write UTF-8 to stdout. Decode captured stdout as UTF-8. Outline extraction and rendering report an error if the PDF requires an opening password. Use the outline to locate pages, then inspect the original images before judging equations or figures.
+
+For clean source visuals, use `--no-annots` to hide the PDF annotation layer. The rendering CLI includes annotations by default and uses `./figures` if you omit `--out`.
 
 `--clip` takes exactly one page and displayed-page coordinates in PDF points, starting at the visible top-left after rotation/CropBox, independent of DPI. Convert unrotated text/search rectangles with `page.rotation_matrix` before passing them; do not rotate displayed coordinates again. Inspect the full page first and preserve needed context. The coordinates above are only a command example, not a figure locator for an arbitrary paper.
 
 Whole-page rendering keeps its 150 DPI default and collision-free filename. Existing names now receive exclusive `_2`, `_3`, etc. suffixes instead of being overwritten; crop names include their coordinates. Invalid pages now fail preflight instead of being skipped, as do empty page lists, invalid/multi-page clips and nonpositive DPI. The script prints the absolute output path, page, region and DPI. It does not modify the PDF or automatically clean outputs; a later filesystem failure can leave earlier outputs or an incomplete write, so multi-page export is not atomic.
 
-For script checks with an interpreter providing PyMuPDF, run `python -m unittest discover -s <skill-dir>/tests -v`. Tests generate synthetic PDFs at runtime; they include rotation/CropBox pixel checks and output safety without bundling real papers.
+For script checks with an interpreter providing PyMuPDF, run `python -m unittest discover -s <skill-dir>/tests -v`. Tests generate synthetic PDFs and PNGs at runtime and check rotation/CropBox pixels, the annotation toggle, output safety, and UTF-8 output through legacy-encoded pipes.
 
 Optionally create `local-runtime.md` in the installed skill directory to record the machine's interpreter and invocation instructions. The entrypoint reads it before running PDF helpers; without it, select a Python that can import PyMuPDF. The repository's skill-local `.gitignore` excludes this machine-specific file from publication.
 
@@ -101,7 +103,7 @@ When locating a figure feature or equation term helps, guided reading adds short
 Read the [source annotation rules](references/evidence-rules.md#teaching-annotations-on-original-visuals) and [helper contract](references/visual-annotations.md) before producing one:
 
 ```text
-python <skill-dir>/scripts/annotate_visual.py <checked-crop.png> <callouts.json> --out <task-output-dir> --padding 200 --font-size 18
+python "<skill-dir>/scripts/annotate_visual.py" "<checked-crop.png>" "<callouts.json>" --out "<task-output-dir>" --padding 200 --font-size 18
 ```
 
 The helper uses existing PyMuPDF with its bundled CJK font (or a caller-supplied font), original pixels and vector labels/leaders. Coordinates use PNG pixels, labels stay in added margins, and glyph/geometry failures stop before output. It preserves a byte-identical clean copy and creates separate collision-safe annotated output. Inspect the crop, targets, line paths and text before sending; helper success does not establish scientific fidelity, user-visible display or comprehension. Without a usable tool/font, continue with the clean original and prose. Synthetic CLI tests cover preservation, placement, glyph failures and invalid input; a narrow wording check pins source/claim boundaries without proving model compliance.

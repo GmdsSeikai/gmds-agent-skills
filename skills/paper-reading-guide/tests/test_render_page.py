@@ -52,14 +52,17 @@ class RenderPageTests(unittest.TestCase):
                 page.set_rotation(rotation)
             document.save(path)
 
-    def run_cli(self, pages="1", *options, pdf=None, out=None):
-        environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        return subprocess.run(
-            [sys.executable, "-B", "-X", "utf8", str(SCRIPT),
+    def run_cli(self, pages="1", *options, pdf=None, out=None, pipe_encoding="utf-8"):
+        environment = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING=pipe_encoding)
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT),
              str(pdf or self.pdf), pages, "--out", str(out or self.out), *options],
-            capture_output=True, text=True, encoding="utf-8", env=environment,
+            capture_output=True, env=environment,
             timeout=30,
         )
+        result.stdout = result.stdout.decode("utf-8")
+        result.stderr = result.stderr.decode(pipe_encoding)
+        return result
 
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -142,27 +145,48 @@ class RenderPageTests(unittest.TestCase):
             page = document.new_page(width=200, height=200)
             page.insert_image(page.rect, stream=ppm)
             document.save(source)
-        result = self.run_cli("1", "--clip", "120,30,170,80", "--dpi", "72", pdf=source)
+        result = self.run_cli("1", "--clip", "120,30,170,80", "--dpi", "72",
+                              pdf=source, pipe_encoding="cp1252")
         self.assert_success(result)
         image = fitz.Pixmap(str(next(self.out.glob("*.png"))))
         self.assertEqual((image.width, image.height), (50, 50))
         self.assert_pixel(image, 25, 25, (0, 0, 255))
-        self.assertIn("Almost no text layer", result.stdout)
+        self.assertIn("⚠ Almost no text layer", result.stdout)
 
     def test_valid_old_multipage_usage_and_source_unchanged(self):
-        source = self.root / "two-pages.pdf"
+        source = self.root / "双页 ﬁ.pdf"
         self.make_pdf(source, pages=2)
         before = hashlib.sha256(source.read_bytes()).digest()
-        result = self.run_cli("1, 2", pdf=source)
+        result = self.run_cli("1, 2", pdf=source, pipe_encoding="gbk")
         self.assert_success(result)
         self.assertEqual({p.name for p in self.out.glob("*.png")},
-                         {"two-pages_p1.png", "two-pages_p2.png"})
-        image = fitz.Pixmap(str(self.out / "two-pages_p1.png"))
+                         {f"{source.stem}_p1.png", f"{source.stem}_p2.png"})
+        image = fitz.Pixmap(str(self.out / f"{source.stem}_p1.png"))
         self.assertEqual((image.width, image.height), (1250, 1667))
         self.assertIn(str(self.out.resolve()), result.stdout)
         self.assertIn("DPI=150", result.stdout)
         self.assertIn("full page", result.stdout)
+        self.assertIn("page text characters≈", result.stdout)
         self.assertEqual(hashlib.sha256(source.read_bytes()).digest(), before)
+
+    def test_no_annots_hides_pdf_annotations_for_the_clean_crop(self):
+        source = self.root / "annotated.pdf"
+        with fitz.open() as document:
+            page = document.new_page(width=100, height=100)
+            page.draw_rect(fitz.Rect(30, 30, 70, 70), color=None, fill=(1, 0, 0))
+            annot = page.add_rect_annot(fitz.Rect(35, 35, 65, 65))
+            annot.set_colors(stroke=(0, 0, 1), fill=(0, 0, 1))
+            annot.update()
+            document.save(source)
+
+        for options, expected in (((), (0, 0, 255)), (("--no-annots",), (255, 0, 0))):
+            with self.subTest(options=options):
+                output = self.root / ("clean" if options else "default")
+                result = self.run_cli("1", "--dpi", "72", "--clip", "30,30,70,70",
+                                      *options, pdf=source, out=output)
+                self.assert_success(result)
+                image = fitz.Pixmap(str(next(output.glob("*.png"))))
+                self.assert_pixel(image, 20, 20, expected)
 
     def test_invalid_arguments_create_no_output(self):
         cases = [

@@ -22,7 +22,7 @@
 - Empty extraction may result from scans or unusual layouts. Explain that the text layer cannot establish the content, then try rendering or OCR; do not immediately classify the whole paper as scanned.
 - If a figure or table is hard to locate, search for its number in the text, consult contents or bookmarks, or render likely pages to check the full caption and image together.
 - Revisit original page images for key equations, figures, tables, or suspicious extraction. Check relevant subscripts, superscripts, summation bounds, signs, units, and nearby definitions. Garbled extraction is not evidence of an error in the paper. If symbols remain illegible, identify the uncertainty and pause derivations that depend on them.
-- Example: `python <skill-dir>/scripts/render_page.py <paper-path> <PDF-page-number> --out <task-output-dir>`. Quote paths containing spaces according to the shell.
+- Render a clean source page with `python "<skill-dir>/scripts/render_page.py" "<paper-path>" <PDF-page-number> --no-annots --out "<task-output-dir>"`. Quote paths containing spaces according to the shell.
 - Successful rendering establishes only that an image was generated. Actually view it before recording axes and units, legends, comparison settings, captions, and uncertainty-band definitions. Do not label an undefined shaded region as standard deviation, variance, or a confidence interval.
 - Prefer body text or tables for exact values. Mark graph-read estimates as approximate and identify their visual origin; do not invent precision.
 - If images cannot be viewed, state that the visual evidence is unverified. Ask the user to inspect or describe the relevant figure if helpful. Do not assert curve trends, heatmap positions, or plotted values without viewing the image.
@@ -55,7 +55,7 @@
 
 ### Rendering Contract
 
-Use `scripts/render_page.py <paper-path> <single-page> --clip x0,y0,x1,y1 --dpi 200 --out <task-output-dir>` for a region. Coordinates are PDF points (72 per inch), relative to the displayed visible page's top-left after rotation and CropBox, independent of DPI. Text/search rectangles use unrotated coordinates: multiply the locator rectangle by `page.rotation_matrix` to obtain a displayed rectangle before passing it as `--clip`; an already displayed rectangle needs no second rotation.
+Use `scripts/render_page.py <paper-path> <single-page> --clip x0,y0,x1,y1 --dpi 200 --no-annots --out <task-output-dir>` for a clean region. `--no-annots` omits the PDF annotation layer. Coordinates are PDF points (72 per inch), relative to the displayed visible page's top-left after rotation and CropBox, independent of DPI. Text/search rectangles use unrotated coordinates: multiply the locator rectangle by `page.rotation_matrix` to obtain a displayed rectangle before passing it as `--clip`; an already displayed rectangle needs no second rotation.
 
 The clip must be finite, correctly ordered, positive-area, and within `page.rect`. First inspect the full page and choose context-preserving bounds; do not infer completeness from a text box or image object alone. Whole-page CLI remains available without `--clip`, with 150 DPI default. The helper rejects invalid/empty/out-of-range page lists, invalid clips, multi-page clips and nonpositive DPI before creating output. This deliberately replaces the earlier out-of-range-page skipping behavior.
 

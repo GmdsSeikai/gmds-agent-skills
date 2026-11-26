@@ -32,14 +32,17 @@ class AnnotateVisualTests(unittest.TestCase):
             {"text": "2 蓝色节点", "target": [180, 90], "label": [250, 70], "via": [[245, 90]]},
         ]}
 
-    def run_cli(self, *options, source=None, spec=None, out=None):
+    def run_cli(self, *options, source=None, spec=None, out=None, pipe_encoding="utf-8"):
         self.spec_path.write_text(json.dumps(self.spec if spec is None else spec, ensure_ascii=False), encoding="utf-8")
-        return subprocess.run(
-            [sys.executable, "-B", "-X", "utf8", str(SCRIPT), str(source or self.source),
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), str(source or self.source),
              str(self.spec_path), "--out", str(out or self.out), *options],
-            capture_output=True, text=True, encoding="utf-8", timeout=30,
-            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+            capture_output=True, timeout=30,
+            env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING=pipe_encoding),
         )
+        result.stdout = result.stdout.decode("utf-8")
+        result.stderr = result.stderr.decode(pipe_encoding)
+        return result
 
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -75,6 +78,41 @@ class AnnotateVisualTests(unittest.TestCase):
         for x in range(80, 160):
             for y in range(40, 80):
                 self.assertEqual(image.pixel(x + 200, y + 200), original.pixel(x, y))
+
+    def test_utf8_stdout_preserves_output_paths(self):
+        source = self.root / "原图 ﬁ.png"
+        source.write_bytes(self.source.read_bytes())
+        for pipe_encoding in ("gbk", "cp1252"):
+            with self.subTest(pipe_encoding=pipe_encoding):
+                output = self.root / pipe_encoding
+                result = self.run_cli(source=source, out=output, pipe_encoding=pipe_encoding)
+                self.assert_success(result)
+                for kind in ("original", "annotated"):
+                    rendered = output / f"{source.stem}.{kind}.png"
+                    self.assertTrue(rendered.is_file())
+                    self.assertIn(str(rendered.resolve()), result.stdout)
+
+    def test_leader_start_faces_first_bend(self):
+        spec = {**self.spec, "callouts": [
+            {"text": "MMMMMMMM", "target": [50, 100], "label": [-180, 50],
+             "via": [[-110, 0]]},
+        ]}
+        self.assert_success(self.run_cli(spec=spec))
+        image = fitz.Pixmap(str(next(self.out.glob("*.annotated.png"))))
+        # The first leg is vertical at x = -110, immediately above the label.
+        self.assertLess(min(image.pixel(x, 235)[0] for x in range(89, 92)), 200)
+
+    def test_leader_crossing_own_label_is_rejected(self):
+        for via in ([[-150, 55]], [[-190, 60], [-35, 60]]):
+            with self.subTest(via=via):
+                spec = {**self.spec, "callouts": [
+                    {"text": "MMMMMMMM", "target": [50, 100], "label": [-180, 50],
+                     "via": via},
+                ]}
+                result = self.run_cli(spec=spec)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("leader crosses its own label", result.stderr)
+                self.assertFalse(self.out.exists())
 
     def test_existing_names_and_same_basename_are_never_overwritten(self):
         self.out.mkdir()

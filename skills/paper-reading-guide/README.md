@@ -78,13 +78,15 @@ $paper-reading-guide 拆论文：<PDF 路径>
 阅读已在对话中提供的文本不需要 Python。处理本地 PDF 时，在隔离的 Python 环境中安装 `requirements.txt`，并使用能够导入 PyMuPDF 的解释器。辅助脚本路径相对于技能目录解析。
 
 ```text
-python -m pip install -r <skill-dir>/requirements.txt
-python <skill-dir>/scripts/extract_outline.py <paper-path>
-python <skill-dir>/scripts/render_page.py <paper-path> 2,4 --out <task-output-dir>
-python <skill-dir>/scripts/render_page.py <paper-path> 3 --clip 36,60,550,410 --dpi 200 --out <task-output-dir>
+python -m pip install -r "<skill-dir>/requirements.txt"
+python "<skill-dir>/scripts/extract_outline.py" "<paper-path>"
+python "<skill-dir>/scripts/render_page.py" "<paper-path>" 2,4 --no-annots --out "<task-output-dir>"
+python "<skill-dir>/scripts/render_page.py" "<paper-path>" 3 --clip 36,60,550,410 --dpi 200 --no-annots --out "<task-output-dir>"
 ```
 
-其中 `<skill-dir>` 是技能目录，`<paper-path>` 是论文路径，`<task-output-dir>` 是本次任务的输出目录。将 `python` 替换为所选解释器的路径；含空格的路径需按所用 shell 的规则加引号。Windows 下可使用 `-X utf8` 避免终端编码问题。文本提取只帮助定位；判断公式或图表前，仍需查看原始页面图像。
+其中 `<skill-dir>` 是技能目录，`<paper-path>` 是论文路径，`<task-output-dir>` 是本次任务的输出目录。将 `python` 替换为所选解释器的路径，按所用 shell 的规则引用含空格的路径。三个工具的标准输出均为 UTF-8，调用方捕获 stdout 时应按 UTF-8 解码。PDF 需要打开密码时，提取和渲染工具会报错。大纲提取用于定位，判断公式或图表前需查看原始页面图像。
+
+陪读使用 `--no-annots` 导出干净原图，隐藏 PDF 的批注层。直接运行渲染工具时，默认包含批注，省略 `--out` 则输出到当前工作目录下的 `figures`。
 
 `--clip` 仅接受单页，使用旋转和 CropBox 生效后、从可见页面左上角起算的 PDF 点坐标，与 DPI 无关。未旋转的文本或搜索矩形需先通过 `page.rotation_matrix` 转换；已按显示页面取得的坐标不要重复旋转。先查看整页，并保留必要上下文。上面的坐标只是命令示例，不能用来定位任意论文中的图。
 
@@ -96,7 +98,7 @@ python <skill-dir>/scripts/render_page.py <paper-path> 3 --clip 36,60,550,410 --
 python -m unittest discover -s <skill-dir>/tests -v
 ```
 
-测试在运行时生成合成 PDF，覆盖旋转、CropBox 的像素检查与输出安全，不随仓库分发真实论文。
+测试在运行时生成合成 PDF 和 PNG，覆盖旋转、CropBox 的像素检查、批注开关、输出安全与旧编码管道中的 UTF-8 输出。
 
 可在已安装的技能目录中创建 `local-runtime.md`，记录本机解释器与调用方式。入口会在运行 PDF 工具前读取此文件；没有该文件时，选择可导入 PyMuPDF 的 Python。技能目录的 `.gitignore` 已排除这一机器专属文件，避免发布到仓库。
 
@@ -107,7 +109,7 @@ python -m unittest discover -s <skill-dir>/tests -v
 生成标注前，阅读[原图标注规则](references/evidence-rules.md#teaching-annotations-on-original-visuals)与[辅助工具约定](references/visual-annotations.md)：
 
 ```text
-python <skill-dir>/scripts/annotate_visual.py <checked-crop.png> <callouts.json> --out <task-output-dir> --padding 200 --font-size 18
+python "<skill-dir>/scripts/annotate_visual.py" "<checked-crop.png>" "<callouts.json>" --out "<task-output-dir>" --padding 200 --font-size 18
 ```
 
 该工具使用已有的 PyMuPDF 及其内置 CJK 字体，也可指定字体；以原始像素和矢量文字、引导线生成标注。坐标使用 PNG 像素，文字放在新增边距中，字形或几何校验失败时会在输出前停止。工具保留一份字节完全一致的干净原图副本，并另存避免文件名冲突的标注图。发送前检查裁图、标注目标、连线路径与文字；工具成功不代表科学内容准确、用户能看清或已经理解。没有可用工具或字体时，继续使用干净原图和文字解释。合成数据的命令行测试覆盖原图保留、标注位置、字形失败与无效输入；另有一项针对性文案检查，用于约束来源与结论的边界，但不证明模型实际遵守了规则。

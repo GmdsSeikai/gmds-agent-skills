@@ -10,11 +10,13 @@ Usage:
     python render_page.py paper.pdf 5 --dpi 200    # Resolution; default is 150.
     python render_page.py paper.pdf 5 --out figs   # Output directory; default is ./figures.
     python render_page.py paper.pdf 5 --clip 30,40,300,220 --dpi 200 --out figs
+    python render_page.py paper.pdf 5 --no-annots --out figs
 
 --clip takes one page and displayed-page coordinates in PDF points (72 per inch),
 with origin at the visible page's top-left after rotation/CropBox. It is independent
 of DPI. Text/search rectangles use unrotated coordinates: convert them with
 page.rotation_matrix before supplying a displayed clip; do not rotate it twice.
+--no-annots hides PDF annotations. The default includes them.
 
 Dependency: PyMuPDF -> pip install pymupdf
 Output: <pdf-name>_p<page>.png, or <pdf-name>_p<page>_crop_<coordinates>.png.
@@ -58,6 +60,7 @@ def main():
     ap.add_argument("--dpi", type=int, default=150)
     ap.add_argument("--out", default="figures")
     ap.add_argument("--clip", help="one page only: x0,y0,x1,y1 in displayed-page PDF points")
+    ap.add_argument("--no-annots", action="store_true", help="omit PDF annotations from the PNG")
     args = ap.parse_args()
 
     if args.dpi <= 0:
@@ -120,7 +123,7 @@ def main():
                 page = doc[p - 1]
                 text_len = len(page.get_text("text").strip())
                 # get_pixmap clips in displayed coordinates and respects page rotation.
-                pix = page.get_pixmap(matrix=mat, clip=clip)
+                pix = page.get_pixmap(matrix=mat, clip=clip, annots=not args.no_annots)
                 out_path = save_unique_png(pix, output_dir / f"{base}_p{p}{region}.png")
             except Exception as exc:
                 sys.exit(f"Cannot export PDF page {p}: {exc}; earlier exports are retained")
@@ -132,4 +135,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()

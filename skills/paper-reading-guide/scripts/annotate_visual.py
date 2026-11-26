@@ -47,6 +47,24 @@ def text(value, name, font):
     return value
 
 
+def crosses_label(start, end, box):
+    """Check the segment against the open interior, allowing contact with the edge."""
+    first, last = 0, 1
+    for origin, destination, low, high in (
+        (start[0], end[0], box.x0, box.x1),
+        (start[1], end[1], box.y0, box.y1),
+    ):
+        delta = destination - origin
+        if delta == 0:
+            if not low < origin < high:
+                return False
+            continue
+        near, far = sorted(((low - origin) / delta, (high - origin) / delta))
+        first = max(first, near)
+        last = min(last, far)
+    return first < last
+
+
 def compose(source_bytes, spec, padding, size, font, fitz):
     """Validate all geometry and glyphs, then render without filesystem effects."""
     if not source_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -90,10 +108,13 @@ def compose(source_bytes, spec, padding, size, font, fitz):
         bends = [point(value, "via") for value in via]
         if any(not (canvas.x0 <= a <= canvas.x1 and canvas.y0 <= b <= canvas.y1) for a, b in bends):
             raise ValueError(f"callout {index} via point is outside the canvas")
-        # A nearest-edge leader avoids drawing through its own text.
-        start = (min(max(target[0], box.x0), box.x1),
-                 min(max(target[1], box.y0), box.y1))
-        prepared.append((label, box, [start, *bends, target]))
+        first_leg = bends[0] if bends else target
+        start = (min(max(first_leg[0], box.x0), box.x1),
+                 min(max(first_leg[1], box.y0), box.y1))
+        points = [start, *bends, target]
+        if any(crosses_label(a, b, box) for a, b in zip(points, points[1:])):
+            raise ValueError(f"callout {index} leader crosses its own label; adjust via points")
+        prepared.append((label, box, points))
         boxes.append(box)
 
     offset = fitz.Point(padding, padding)
@@ -146,4 +167,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()
