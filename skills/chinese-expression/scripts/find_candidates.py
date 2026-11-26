@@ -8,6 +8,7 @@
     python find_candidates.py 文件.md --plain    # 稿子要贴到微信、Word、邮件等非 Markdown 渠道时，加查 ** # > 等符号
     python find_candidates.py 文件.md --json     # 机器可读输出
 （.txt 等非 Markdown 文件默认按纯文本处理。）
+输入错误时返回 2，其余返回 0。
 
 命中只是候选，不是改写依据。判断标准在 SKILL.md：
     这句删掉后读者少知道了什么？它在这个文体里是不是规范？是不是作者自己的习惯？
@@ -20,8 +21,8 @@
 不作为依据（本脚本不报）：句内排比、正文设问、段长或句长是否整齐、比喻、被动句、名词化本身、单个“首先”。
 零依赖，Python 3.8+。
 """
+import argparse
 import json
-import os
 import re
 import sys
 
@@ -108,12 +109,7 @@ BIG_TITLE = ["背景下", "视域下", "赋能", "数智", "新质生产力", "�
 CONNECTIVE = re.compile(r"^(?:首先|其次|再次|最后|此外|另外|同时|与此同时|因此|所以|然而|但是|具体而言|具体来说|在此基础上|一方面|另一方面|总之|综上)")
 HEADING = re.compile(r"^\s*(?:#{1,6}\s+|[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）|\d+[.、]\s*)(.+?)\s*$")
 PAREN = re.compile(r"（[^（）\n]{1,60}）|(?<!\])\([^()\n]*[" + HAN + r"][^()\n]*\)")
-REF = re.compile(r"[\[［](?:J|M|D|C|N|R|EB/OL|Z|P|S)[\]］]")
-
-
-def read(path):
-    with open(path, encoding="utf-8-sig") as f:
-        return f.read()
+REF = re.compile(r"[\[［](?:[JM](?:/OL)?|D|C|N|R|EB/OL|Z|PP?|S)[\]］]")
 
 
 def split_sents(text):
@@ -156,7 +152,7 @@ def scan(text, plain=False, only=None):
                     continue
                 spans.append((s, e))
                 add(no, name, frag, level, hint)
-        if REF.search(line):
+        if REF.search(stripped):
             add(no, "参考文献（需核验）", line.strip())
         for s in split_sents(stripped):
             words = {w for w in HIGH_FREQ if w in s}
@@ -231,26 +227,25 @@ def scan(text, plain=False, only=None):
 
 
 def main(argv):
-    if len(argv) < 2:
-        print(__doc__)
+    parser = argparse.ArgumentParser(description="列出中文稿里值得回查的候选位置。")
+    parser.add_argument("path", metavar="文件")
+    parser.add_argument("--counts", action="store_true", help="只看各类数量")
+    parser.add_argument("--only", metavar="类别,类别", help="只检查指定类别")
+    parser.add_argument("--plain", action="store_true", help="加查纯文本渠道里的 Markdown 符号")
+    parser.add_argument("--json", action="store_true", help="输出 JSON")
+    parser.add_argument("--input-encoding", default="utf-8-sig", help="稿件编码，默认 UTF-8（兼容 BOM）")
+    args = parser.parse_args(argv[1:])
+
+    try:
+        with open(args.path, encoding=args.input_encoding) as f:
+            text = f.read()
+    except (OSError, UnicodeError, LookupError) as error:
+        print(f"无法读取 {args.path}（{args.input_encoding}）：{error}", file=sys.stderr)
         return 2
-    files = [a for i, a in enumerate(argv[1:], 1) if not a.startswith("--") and argv[i - 1] != "--only"]
-    if not files:
-        print("用法：python find_candidates.py 文件.md [--counts] [--only 类别,类别] [--plain] [--json]")
-        return 2
-    path = files[0]
-    if not os.path.isfile(path):
-        print(f"找不到文件：{path}")
-        return 2
-    only = None
-    if "--only" in argv:
-        if argv.index("--only") + 1 >= len(argv):
-            print("--only 后面要跟类别名，用逗号分开")
-            return 2
-        only = set(argv[argv.index("--only") + 1].split(","))
-    plain = "--plain" in argv or not path.lower().endswith((".md", ".markdown"))
-    results = scan(read(path), plain=plain, only=only)
-    if "--json" in argv:
+    only = set(args.only.split(",")) if args.only is not None else None
+    plain = args.plain or not args.path.lower().endswith((".md", ".markdown"))
+    results = scan(text, plain=plain, only=only)
+    if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=1))
         return 0
     if not results:
@@ -264,7 +259,7 @@ def main(argv):
     for name in sorted(by, key=lambda n: (order.index(n) if n in order else 99)):
         items = by[name]
         print(f"\n[{name}]（{items[0]['level']}）×{len(items)}  提示：{items[0]['hint']}")
-        if "--counts" in argv:
+        if args.counts:
             continue
         for r in items:
             where = f"第{r['line']}行" if r["line"] else "全文"
@@ -276,6 +271,7 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     except Exception:
         pass
     sys.exit(main(sys.argv))
