@@ -11,13 +11,13 @@
 | [agent-handoff](skills/agent-handoff/SKILL.md) | 通过本地任务文件，在负责决策与评审的智能体和负责执行与修复的智能体之间手动交接 Git 仓库任务。默认由 Codex 与通过 Claude Code CLI 运行的 Mimo 协作。 |
 | [chinese-expression](skills/chinese-expression/SKILL.md) | 统一中文聊天、写作和 PPT 内容表达：减少重复免责与空泛自贬，保留事实、真实条件、作者语气和工程检查要求。 |
 | [paper-reading-guide](skills/paper-reading-guide/README.md) | 通过灵活陪读、复述反馈或完整分析，理解单篇计算机领域论文；结合具体例子与主动图解，依据原文核对结论，仅在明确要求时导出笔记。 |
-| [paper-writing](skills/paper-writing/README.md) | 根据实验材料和参考文献撰写、核对或修订 LaTeX 实验结果，并重建受影响的图表和 PDF。 |
+| [paper-writing](skills/paper-writing/README.md) | 根据实验材料和参考文献只读核对 LaTeX 实验结果，或撰写、修订结果并重建受影响的图表和 PDF。 |
 
 ## 安装
 
 将所需技能的整个文件夹复制到对应客户端的技能目录：
 
-- Codex：`$CODEX_HOME/skills/`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/`。
+- Codex 用户级目录为 `~/.agents/skills/`，项目级目录为项目内的 `.agents/skills/`。见 [Codex 技能加载规则](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)。
 - Claude Code：`~/.claude/skills/`。
 
 ## 使用
@@ -46,6 +46,10 @@ $agent-handoff start <任务描述>
 $agent-handoff review <task.md 的绝对路径>
 $agent-handoff revise <task.md 的绝对路径>
 ```
+
+收到评审的修复要求后，把同一任务文件交回执行端，在 Claude Code 中调用 `/agent-handoff repair <task.md 的绝对路径>`。
+
+任务处于 `blocked` 时，按任务记录把决定或证据交给相应负责人，在其客户端使用 `resume <task.md 的绝对路径>`。命令前缀在 Codex 为 `$agent-handoff`，在 Claude Code 为 `/agent-handoff`。见[阻塞恢复规则](skills/agent-handoff/references/protocol.md#recover-a-blocked-task)。
 
 技能不会启动另一个客户端，也不包含模型凭据。
 

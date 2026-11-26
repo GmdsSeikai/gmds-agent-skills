@@ -11,7 +11,7 @@
 <a id="cvpr-first-build"></a>
 ## CVPR 2025 合成样例实测
 
-2026-11-19。当前订阅会话依据合成 CSV、实验说明和一篇公开文献，为官方 CVPR 2025 样式撰写实验结果。编译命令、固定的模板版本、证据位置和工具版本见[示例交接](../examples/cvpr2025/HANDOFF.md)。Skill 入口通过 `quick_validate.py`。
+2026-11-19。订阅会话依据合成 CSV、实验说明和一篇公开文献，为官方 CVPR 2025 样式撰写实验结果。编译命令、固定的模板版本、证据位置和工具版本见[示例交接](../examples/cvpr2025/HANDOFF.md)。Skill 入口通过 Codex 内置 `skill-creator` 提供的 `scripts/quick_validate.py` 检查。该工具随 Codex 分发。
 
 - 仓库示例和干净源码副本分别获取两份模板依赖并校验 SHA-256，生成统计图和 TeX 数值，再完成 pdfLaTeX、BibTeX 和两次 pdfLaTeX。两份 PDF 均为一页，参考文献只有一条，正文 [1] 链接到书目条目。最终日志无未解析的引用、图表编号或溢出行。因构建关闭 shell escape，`epstopdf` 提示无法调用外部转换器，PDF 矢量图成功嵌入。
 - 从 PDF 核对了摘要、结果段、表格和图注。从单图及论文内嵌图按横轴刻度复核了三个均值条和 15 个样本点。均值依次为 40、30、30 ms，Sequential 减 Batched 为 10 ms。两份产物核对一致。
